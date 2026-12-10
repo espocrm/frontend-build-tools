@@ -3,22 +3,24 @@
   "version": "0.3.2",
   "description": "Espo frontend build tools.",
   "main": "entry.js",
-  "scripts": {},
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "author": "EspoCRM",
   "license": "MIT",
   "dependencies": {
-    "@babel/cli": "^7.28.6",
-    "@babel/core": "^7.29.0",
-    "@babel/plugin-proposal-decorators": "^7.29.0",
-    "@babel/plugin-transform-modules-amd": "^7.27.1",
-    "@babel/plugin-transform-typescript": "^7.28.6",
-    "@babel/preset-env": "^7.29.2",
-    "glob": "^13.0.6",
+    "@babel/cli": "^8.1.5",
+    "@babel/core": "^8.1.5",
+    "@babel/plugin-proposal-decorators": "^8.1.5",
+    "@babel/plugin-transform-modules-amd": "^8.1.5",
+    "@babel/plugin-transform-typescript": "^8.1.6",
+    "@babel/preset-env": "^8.1.5",
+    "glob": "^14.0.7",
     "handlebars": "^4.7.9",
     "typescript": "^6"
   },
   "engines": {
     "npm": ">=8",
-    "node": ">=20"
+    "node": "^22.18.0 || >=24.11.0"
   }
 }
