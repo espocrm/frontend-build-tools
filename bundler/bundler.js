@@ -28,6 +28,7 @@
 
 const typescript = require('typescript');
 const fs = require('fs');
+const path = require('path');
 const {globSync} = require('glob');
 
 /**
@@ -571,37 +572,7 @@ class Bundler {
             return id;
         }
 
-        let outputPath = id;
-
-        const dirParts = subjectId.split('/').slice(0, -1);
-
-        if (id.slice(0, 2) === './') {
-            outputPath = dirParts.join('/') + '/' + id.slice(2);
-        }
-
-        const parts = outputPath.split('/');
-
-        let up = 0;
-
-        for (const part of parts) {
-            if (part === '..') {
-                up++;
-
-                continue;
-            }
-
-            break;
-        }
-
-        if (!up) {
-            return outputPath;
-        }
-
-        if (up) {
-            outputPath = dirParts.slice(0, -up).join('/') + '/' + outputPath.slice(3 * up);
-        }
-
-        return outputPath;
+        return path.posix.join(path.posix.dirname(subjectId), id);
     }
 
     /**
