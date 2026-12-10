@@ -28,6 +28,7 @@
 
 const babelCore = require("@babel/core");
 const fs = require('fs');
+const path = require('path');
 const {globSync} = require('glob');
 
 class Transpiler {
@@ -94,6 +95,8 @@ class Transpiler {
 
         const isTs = file.endsWith('.ts');
 
+        const dir = this.#obtainTargetDir(module);
+
         const result = babelCore.transformSync(this.#getContents(file), {
             presets: [
                 [
@@ -108,17 +111,19 @@ class Transpiler {
             ],
             plugins: [
                 ...(isTs ? ['@babel/plugin-transform-typescript'] : []),
-                '@babel/plugin-transform-modules-amd',
+                [
+                    '@babel/plugin-transform-modules-amd',
+                    {moduleId: module}
+                ],
                 [
                     '@babel/plugin-proposal-decorators',
                     {version: '2023-11'}
                 ],
             ],
-            moduleId: module,
             sourceMaps: true,
+            // Relative to the map file.
+            sourceFileName: path.posix.relative(dir, file),
         });
-
-        const dir = this.#obtainTargetDir(module);
 
         fs.mkdirSync(dir, {recursive: true});
 
@@ -134,7 +139,7 @@ class Transpiler {
         const resultContent = result.code + `\n//# sourceMappingURL=${filePart}.map ;`;
 
         fs.writeFileSync(destFile, resultContent, 'utf-8');
-        fs.writeFileSync(destFile + '.map', result.map.toString(), 'utf-8');
+        fs.writeFileSync(destFile + '.map', JSON.stringify(result.map), 'utf-8');
     }
 
     /**
@@ -198,7 +203,7 @@ class Transpiler {
     #isToBeTranspiled(file) {
         const contents = this.#getContents(file);
 
-        return !contents.includes("\ndefine(") && contents.includes("\nexport ");
+        return !/^define\(/m.test(contents) && /^export /m.test(contents);
     }
 
     /**
