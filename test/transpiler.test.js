@@ -2,6 +2,7 @@ const {describe, test, beforeEach, afterEach} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const {useFixture, read} = require('./helpers');
 const {Transpiler} = require('../entry');
 
@@ -157,5 +158,104 @@ describe('Transpiler', () => {
 
         assert.deepEqual(result.copied, ['client/src/views/first-define.js']);
         assert.equal(read(`${OUT}/views/first-define.js`), contents);
+    });
+});
+
+describe('Transpiler, TypeScript class fields', () => {
+    let fixture;
+
+    beforeEach(() => fixture = useFixture());
+    afterEach(() => fixture.cleanup());
+
+    /**
+     * @param {string} name
+     * @param {string} contents
+     * @return {string} Transpiled contents.
+     */
+    function transpile(name, contents) {
+        fs.writeFileSync(`client/src/views/${name}`, '/** Test. */\n' + contents);
+
+        new Transpiler({file: `client/src/views/${name}`}).process();
+
+        return read(`${OUT}/views/${name.replace(/\.ts$/, '.js')}`);
+    }
+
+    /**
+     * Runs transpiled AMD modules.
+     *
+     * @param {string[]} names Module names, dependencies first.
+     * @return {Object.<string, {default: *}>}
+     */
+    function runAmd(names) {
+        const modules = {};
+
+        const define = (name, deps, factory) => {
+            const exports = {};
+
+            factory(exports, ...deps.slice(1).map(dep => modules[dep]));
+
+            modules[name] = exports;
+        };
+
+        for (const name of names) {
+            vm.runInNewContext(read(`${OUT}/${name}.js`), {define});
+        }
+
+        return modules;
+    }
+
+    test('removes uninitialized fields, as Babel 7 did', () => {
+        const out = transpile('typed.ts', [
+            'export default class Typed {',
+            '    options: Record<string, any>;',
+            '    model!: object;',
+            '    declare collection: object;',
+            '    static defs: string[];',
+            '    count: number = 0;',
+            '    label = \'typed\';',
+            '    #secret: string;',
+            '}',
+        ].join('\n'));
+
+        assert.doesNotMatch(out, /^ +(static )?(options|model|collection|defs);/m);
+        assert.match(out, /^ +count = 0;/m);
+        assert.match(out, /^ +label = 'typed';/m);
+        assert.match(out, /^ +#secret;/m);
+    });
+
+    test('keeps uninitialized fields in JavaScript files', () => {
+        const out = transpile('untyped.js', 'export default class Untyped {\n    options;\n}\n');
+
+        assert.match(out, /^ +options;/m);
+    });
+
+    test('does not reset a property set by the parent constructor', () => {
+        // Like Bullbone's View.
+        transpile('parent.js', [
+            'export default class Parent {',
+            '    constructor(options) {',
+            '        this.options = options;',
+            '    }',
+            '}',
+        ].join('\n'));
+
+        transpile('child.ts', [
+            'import Parent from \'views/parent\';',
+            '',
+            'export default class Child extends Parent {',
+            '    options: Record<string, any>;',
+            '',
+            '    constructor(options: Record<string, any> = {}) {',
+            '        super(options);',
+            '    }',
+            '}',
+        ].join('\n'));
+
+        const modules = runAmd(['views/parent', 'views/child']);
+        const options = {a: 1};
+
+        const child = new modules['views/child'].default(options);
+
+        assert.equal(child.options, options);
     });
 });

@@ -30,6 +30,7 @@ const babelCore = require("@babel/core");
 const fs = require('fs');
 const path = require('path');
 const {globSync} = require('glob');
+const removeTypeOnlyFields = require('./remove-type-only-fields');
 
 class Transpiler {
 
@@ -110,7 +111,7 @@ class Transpiler {
                 ],
             ],
             plugins: [
-                ...(isTs ? ['@babel/plugin-transform-typescript'] : []),
+                ...(isTs ? [removeTypeOnlyFields, '@babel/plugin-transform-typescript'] : []),
                 [
                     '@babel/plugin-transform-modules-amd',
                     {moduleId: module}
