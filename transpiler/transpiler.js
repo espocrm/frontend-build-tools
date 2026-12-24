@@ -31,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const {globSync} = require('glob');
 const removeTypeOnlyFields = require('./remove-type-only-fields');
+const precompileTemplates = require('./precompile-templates');
 
 class Transpiler {
 
@@ -111,6 +112,7 @@ class Transpiler {
                 ],
             ],
             plugins: [
+                precompileTemplates,
                 ...(isTs ? [removeTypeOnlyFields, '@babel/plugin-transform-typescript'] : []),
                 [
                     '@babel/plugin-transform-modules-amd',
@@ -121,6 +123,10 @@ class Transpiler {
                     {version: '2023-11'}
                 ],
             ],
+            // Shown in error messages.
+            filename: file,
+            babelrc: false,
+            configFile: false,
             sourceMaps: true,
             // Relative to the map file.
             sourceFileName: path.posix.relative(dir, file),

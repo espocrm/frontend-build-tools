@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const Handlebars = require('handlebars');
 const {useFixture, read} = require('./helpers');
 const {Transpiler} = require('../entry');
 
@@ -257,5 +258,124 @@ describe('Transpiler, TypeScript class fields', () => {
         const child = new modules['views/child'].default(options);
 
         assert.equal(child.options, options);
+    });
+});
+
+describe('Transpiler, templates', () => {
+    let fixture;
+
+    beforeEach(() => fixture = useFixture());
+    afterEach(() => fixture.cleanup());
+
+    /**
+     * @param {string} name
+     * @param {string[]} lines
+     * @return {string} Transpiled contents.
+     */
+    function transpile(name, lines) {
+        fs.writeFileSync(`client/src/views/${name}`, lines.join('\n') + '\n');
+
+        new Transpiler({file: `client/src/views/${name}`}).process();
+
+        return read(`${OUT}/views/${name.replace(/\.ts$/, '.js')}`);
+    }
+
+    /**
+     * @param {string} contents Transpiled contents.
+     * @return {{deps: string[], exports: Object.<string, *>}}
+     */
+    function run(contents) {
+        const modules = {
+            'handlebars': Handlebars,
+            // Not compiling.
+            'util/template': {hbs: strings => strings[0]},
+            'other': {hbs: strings => strings[0]},
+        };
+
+        const result = {exports: {}};
+
+        const define = (name, deps, factory) => {
+            result.deps = deps;
+
+            factory(result.exports, ...deps.slice(1).map(dep => modules[dep]));
+        };
+
+        vm.runInNewContext(contents, {define});
+
+        return result;
+    }
+
+    test('precompiles all marked templates in a file', () => {
+        const {deps, exports} = run(transpile('marked.js', [
+            'import {hbs} from \'util/template\';',
+            '',
+            'export class First {',
+            '    detailTemplateContent = hbs`<i>{{v}}</i>`',
+            '    editTemplateContent = hbs`<u>{{{v}}}</u>`',
+            '}',
+            '',
+            'export class Second {',
+            '    getTemplate() {',
+            '        return hbs`',
+            '            {{#if v}}\\`{{v}}\\`{{/if}}',
+            '        `;',
+            '    }',
+            '}',
+        ]));
+
+        const first = new exports.First();
+        const data = {v: '<1>'};
+
+        assert.equal(first.detailTemplateContent(data), '<i>&lt;1&gt;</i>');
+        assert.equal(first.editTemplateContent(data), '<u><1></u>');
+        assert.equal(new exports.Second().getTemplate()(data).trim(), '`&lt;1&gt;`');
+
+        // Not re-created for every instance.
+        assert.equal(new exports.First().detailTemplateContent, first.detailTemplateContent);
+
+        assert.deepEqual([...deps], ['exports', 'handlebars']);
+    });
+
+    test('precompiles templates in TypeScript files', () => {
+        const {deps, exports} = run(transpile('marked.ts', [
+            'import {hbs} from \'util/template\';',
+            '',
+            'export class Marked {',
+            '    protected templateContent: string = hbs`<b>{{v}}</b>`',
+            '}',
+        ]));
+
+        assert.equal(new exports.Marked().templateContent({v: 1}), '<b>1</b>');
+        assert.deepEqual([...deps], ['exports', 'handlebars']);
+    });
+
+    test('recognizes the tag by its import', () => {
+        const renamed = run(transpile('renamed.js', [
+            'import {hbs as h} from \'util/template\';',
+            '',
+            'export const template = h`<b>{{v}}</b>`;',
+        ]));
+
+        assert.equal(renamed.exports.template({v: 1}), '<b>1</b>');
+
+        const other = run(transpile('other.js', [
+            'import {hbs} from \'other\';',
+            '',
+            'export const template = hbs`<b>{{v}}</b>`;',
+        ]));
+
+        assert.equal(other.exports.template, '<b>{{v}}</b>');
+        assert.deepEqual([...other.deps], ['exports', 'other']);
+    });
+
+    test('throws for an invalid template, pointing to the file', () => {
+        const transpileTemplate = template => transpile('invalid.js', [
+            'import {hbs} from \'util/template\';',
+            '',
+            `export const template = hbs\`${template}\`;`,
+        ]);
+
+        assert.throws(() => transpileTemplate('{{#if v}}'), /invalid\.js: Could not compile 'hbs' template/);
+        assert.throws(() => transpileTemplate('${1}'), /invalid\.js: Interpolation is not supported/);
     });
 });
