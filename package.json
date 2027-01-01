@@ -15,7 +15,7 @@
     "@babel/plugin-transform-modules-amd": "^8.1.5",
     "@babel/plugin-transform-typescript": "^8.1.6",
     "@babel/preset-env": "^8.1.5",
-    "glob": "^14.0.7",
+    "glob": "^15",
     "handlebars": "^4.7.9",
     "typescript": "^6"
   },
